@@ -6,7 +6,10 @@ import { responderError } from '../shared/errores.js';
 const em = orm.em;
 
 export async function validarProductoInput(req: Request, res: Response, next: NextFunction) {
-  const input = req.body;
+  const input = res.locals.productoInput;
+  if (input === undefined) {
+    return res.status(500).json({ message: 'Error de configuración' });
+  }
   const errores: string[] = [];
   const esActualizacion = req.method === 'PUT' || req.method === 'PATCH';
 

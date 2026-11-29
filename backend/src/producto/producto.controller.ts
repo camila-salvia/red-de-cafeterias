@@ -12,7 +12,7 @@ function sanitizeProductoInput(
     res: Response, 
     next: NextFunction
 ) {
-    req.body.sanitizedInput = {
+    res.locals.productoInput = {
         nombre: req.body.nombre,
         descripcion: req.body.descripcion,
         precio: req.body.precio,
@@ -20,9 +20,9 @@ function sanitizeProductoInput(
         imagen: req.file ? `/uploads/productos/${req.file.filename}` : undefined
     }
 
-    Object.keys(req.body.sanitizedInput).forEach(key => {
-        if (req.body.sanitizedInput[key] === undefined) {
-            delete req.body.sanitizedInput[key]
+    Object.keys(res.locals.productoInput).forEach(key => {
+        if (res.locals.productoInput[key] === undefined) {
+            delete res.locals.productoInput[key]
         }
     })
 
@@ -93,7 +93,12 @@ async function findAllAdmin(req: Request, res: Response) {
 async function add(req: Request, res: Response) {
 
   try {
-    const input = req.body.sanitizedInput || req.body;
+    const input = res.locals.productoInput;
+    if (input === undefined) {
+      return responderError(res, new Error('No se ejecutó sanitizeProductoInput'), {
+        mensaje: 'Error al crear producto',
+      });
+    }
     if (!input.categoria) {
       return res.status(400).json({ message: 'La categoría es obligatoria' });
     }
@@ -136,9 +141,14 @@ async function add(req: Request, res: Response) {
 // actualizar producto
 async function update(req: Request, res: Response) {
   try {
+      const input = res.locals.productoInput;
+      if (input === undefined) {
+        return responderError(res, new Error('No se ejecutó sanitizeProductoInput'), {
+          mensaje: 'Error al actualizar producto',
+        });
+      }
       const id = req.params.id as string;
       const producto = await em.findOneOrFail(Producto, { id });
-      const input = req.body.sanitizedInput || req.body;
       const imagenAnterior = producto.imagen;
 
       if (input.categoria) {

@@ -32,7 +32,8 @@ import { ImagenProducto } from '../producto/imagen-producto.entity.js';
 
 // Helpers para simular Express (Response y Request)
 function crearRes() {
-  const res = { status: vi.fn(), json: vi.fn(), send: vi.fn() };
+  const locals: { productoInput?: Record<string, unknown> } = {};
+  const res = { status: vi.fn(), json: vi.fn(), send: vi.fn(), locals };
   res.status.mockReturnValue(res);
   res.json.mockReturnValue(res);
   res.send.mockReturnValue(res);
@@ -47,6 +48,10 @@ function crearReq(
   params: Record<string, unknown> = {}
 ) {
   return { body: { ...body }, query, params } as unknown as Request;
+}
+
+function prepararInputSanitizado(req: Request, res: ReturnType<typeof crearRes>) {
+  sanitizeProductoInput(req, comoRes(res), vi.fn());
 }
 
 const productoValido = {
@@ -82,10 +87,12 @@ describe('Producto - Tests unitarios', () => {
     it('Acepta un producto válido cuando la categoría existe', async () => {
       const res = crearRes();
       const next = vi.fn();
+      const req = crearReq(productoValido);
 
       em.findOne.mockResolvedValueOnce({ id: 'cat-1', nombre: 'Bebidas' });
+      prepararInputSanitizado(req, res);
 
-      await validarProductoInput(crearReq(productoValido), comoRes(res), next);
+      await validarProductoInput(req, comoRes(res), next);
 
       expect(next).toHaveBeenCalledOnce();
       expect(res.status).not.toHaveBeenCalled();
@@ -95,11 +102,13 @@ describe('Producto - Tests unitarios', () => {
     it('Rechaza con 404 si la categoría especificada no existe', async () => {
       const res = crearRes();
       const next = vi.fn();
+      const req = crearReq(productoValido);
 
       // la categoría no existe (retorna null)
       em.findOne.mockResolvedValueOnce(null);
+      prepararInputSanitizado(req, res);
 
-      await validarProductoInput(crearReq(productoValido), comoRes(res), next);
+      await validarProductoInput(req, comoRes(res), next);
 
       expect(res.status).toHaveBeenCalledWith(404);
       expect(res.json).toHaveBeenCalledWith(
@@ -112,8 +121,10 @@ describe('Producto - Tests unitarios', () => {
     it.each([0, -500, 'abc', undefined, null])('Rechaza con 400 un precio inválido (%s)', async (precioInvalido) => {
       const res = crearRes();
       const next = vi.fn();
+      const req = crearReq({ ...productoValido, precio: precioInvalido });
+      prepararInputSanitizado(req, res);
 
-      await validarProductoInput(crearReq({ ...productoValido, precio: precioInvalido }), comoRes(res), next);
+      await validarProductoInput(req, comoRes(res), next);
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith(
@@ -131,14 +142,18 @@ describe('Producto - Tests unitarios', () => {
 
     it('Sanitiza correctamente los campos permitidos del producto', () => {
       const req = {
-        method: 'POST',
-        body: { ...productoValido, campoMalicioso: 'inyectado' },
+        body: {
+          ...productoValido,
+          campoMalicioso: 'inyectado',
+          sanitizedInput: { activo: false },
+        },
       } as unknown as Request;
+      const res = crearRes();
       const next = vi.fn();
 
-      sanitizeProductoInput(req, comoRes(crearRes()), next);
+      sanitizeProductoInput(req, comoRes(res), next);
 
-      expect(req.body.sanitizedInput).toEqual({
+      expect(res.locals.productoInput).toEqual({
         nombre: productoValido.nombre,
         descripcion: productoValido.descripcion,
         precio: productoValido.precio,
@@ -150,12 +165,13 @@ describe('Producto - Tests unitarios', () => {
     // Caso donde el input tiene campos undefined. Debe eliminarlos.
     it('Elimina las claves undefined del input sanitizado', () => {
       const req = { body: { nombre: 'Solo nombre' } } as unknown as Request;
+      const res = crearRes();
       const next = vi.fn();
 
-      sanitizeProductoInput(req, comoRes(crearRes()), next);
+      sanitizeProductoInput(req, comoRes(res), next);
 
-      expect(req.body.sanitizedInput).toEqual({ nombre: 'Solo nombre' });
-      expect(req.body.sanitizedInput).not.toHaveProperty('precio');
+      expect(res.locals.productoInput).toEqual({ nombre: 'Solo nombre' });
+      expect(res.locals.productoInput).not.toHaveProperty('precio');
       expect(next).toHaveBeenCalledOnce();
     });
 
@@ -164,11 +180,12 @@ describe('Producto - Tests unitarios', () => {
         body: { ...productoValido },
         file: { filename: 'imagen-1.webp' },
       } as unknown as Request;
+      const res = crearRes();
       const next = vi.fn();
 
-      sanitizeProductoInput(req, comoRes(crearRes()), next);
+      sanitizeProductoInput(req, comoRes(res), next);
 
-      expect(req.body.sanitizedInput.imagen).toBe('/uploads/productos/imagen-1.webp');
+      expect(res.locals.productoInput?.imagen).toBe('/uploads/productos/imagen-1.webp');
       expect(next).toHaveBeenCalledOnce();
     });
   });
@@ -184,8 +201,9 @@ describe('Producto - Tests unitarios', () => {
       em.create.mockReturnValue(productoCreado);
       em.flush.mockResolvedValue(undefined);
 
-      const req = { body: { sanitizedInput: inputSanitized } } as unknown as Request;
+      const req = crearReq(inputSanitized);
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await add(req, comoRes(res));
 
@@ -209,8 +227,9 @@ describe('Producto - Tests unitarios', () => {
       em.create.mockReturnValue({ id: 'prod-1', ...input });
       em.flush.mockResolvedValue(undefined);
 
-      const req = { body: { sanitizedInput: input } } as unknown as Request;
+      const req = crearReq(input);
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await add(req, comoRes(res));
 
@@ -224,10 +243,11 @@ describe('Producto - Tests unitarios', () => {
       em.create.mockReturnValue({ id: 'prod-1', ...input });
       em.flush.mockResolvedValue(undefined);
       const req = {
-        body: { sanitizedInput: input },
+        body: input,
         file: archivo,
       } as unknown as Request;
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await add(req, comoRes(res));
 
@@ -246,8 +266,9 @@ describe('Producto - Tests unitarios', () => {
   // Caso donde no se envía la categoría 
   it('Responde 400 si no se envía la categoría', async () => {
       const { categoria, ...sinCategoria } = productoValido;
-      const req = { body: { sanitizedInput: sinCategoria } } as unknown as Request;
+      const req = crearReq(sinCategoria);
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await add(req, comoRes(res));
 
@@ -260,8 +281,9 @@ describe('Producto - Tests unitarios', () => {
     // Caso donde la categoría se pasa como objeto vacío
     it('Responde 400 si la categoría es un objeto sin id', async () => {
       const input = { ...productoValido, categoria: {} };
-      const req = { body: { sanitizedInput: input } } as unknown as Request;
+      const req = crearReq(input);
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await add(req, comoRes(res));
 
@@ -277,8 +299,9 @@ describe('Producto - Tests unitarios', () => {
       em.create.mockReturnValue({ id: 'prod-1', ...productoValido });
       em.flush.mockRejectedValueOnce(new Error('fallo de base de datos'));
 
-      const req = { body: { sanitizedInput: { ...productoValido } } } as unknown as Request;
+      const req = crearReq({ ...productoValido });
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await add(req, comoRes(res));
 
@@ -288,6 +311,22 @@ describe('Producto - Tests unitarios', () => {
           message: 'Error al crear producto',
         })
       );
+    });
+
+    it('Falla de forma controlada si no se ejecutó el sanitizador, aunque el body lo imite', async () => {
+      const req = crearReq({
+        ...productoValido,
+        activo: false,
+        sanitizedInput: { ...productoValido, activo: false },
+      });
+      const res = crearRes();
+
+      await add(req, comoRes(res));
+
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({ message: 'Error al crear producto' });
+      expect(em.create).not.toHaveBeenCalled();
+      expect(em.flush).not.toHaveBeenCalled();
     });
 });
 
@@ -378,6 +417,7 @@ describe('Read - findAll', () => {
         message: 'Error al obtener productos',
       });
     });
+
   });
 
 // Read
@@ -460,8 +500,9 @@ describe('Read - findAll', () => {
       em.findOneOrFail.mockResolvedValueOnce(producto);
       em.flush.mockResolvedValue(undefined);
 
-      const req = crearReq({ sanitizedInput: { nombre: 'Nuevo' } }, {}, { id: 'prod-1' });
+      const req = crearReq({ nombre: 'Nuevo' }, {}, { id: 'prod-1' });
       const res = crearRes();
+      prepararInputSanitizado(req, res);
 
       await update(req, comoRes(res));
 
@@ -477,9 +518,11 @@ describe('Read - findAll', () => {
       em.findOneOrFail.mockResolvedValueOnce(producto);
       em.flush.mockResolvedValue(undefined);
 
-      const req = crearReq({ sanitizedInput: { categoria: 'cat-2' } }, {}, { id: 'prod-1' });
+      const req = crearReq({ categoria: 'cat-2' }, {}, { id: 'prod-1' });
+      const res = crearRes();
+      prepararInputSanitizado(req, res);
 
-      await update(req, comoRes(crearRes()));
+      await update(req, comoRes(res));
 
       expect(em.getReference).toHaveBeenCalledWith(Categoria, 'cat-2');
       expect(em.assign).toHaveBeenCalledWith(producto, { categoria: { id: 'cat-2' } });
@@ -491,12 +534,14 @@ describe('Read - findAll', () => {
       em.flush.mockResolvedValue(undefined);
 
       const req = crearReq(
-        { sanitizedInput: { categoria: { id: 'cat-3' } } },
+        { categoria: { id: 'cat-3' } },
         {},
         { id: 'prod-1' }
       );
+      const res = crearRes();
+      prepararInputSanitizado(req, res);
 
-      await update(req, comoRes(crearRes()));
+      await update(req, comoRes(res));
 
       expect(em.getReference).toHaveBeenCalledWith(Categoria, 'cat-3');
       expect(em.assign).toHaveBeenCalledWith(producto, { categoria: { id: 'cat-3' } });
@@ -505,8 +550,10 @@ describe('Read - findAll', () => {
     it('Responde 404 si el producto no existe', async () => {
       em.findOneOrFail.mockRejectedValueOnce(new NotFoundError('no encontrado'));
       const res = crearRes();
+      const req = crearReq({}, {}, { id: 'nada' });
+      prepararInputSanitizado(req, res);
 
-      await update(crearReq({}, {}, { id: 'nada' }), comoRes(res));
+      await update(req, comoRes(res));
 
       expect(res.status).toHaveBeenCalledWith(404);
       expect(res.json).toHaveBeenCalledWith({ message: 'Producto no encontrado' });
@@ -517,16 +564,32 @@ describe('Read - findAll', () => {
       em.findOneOrFail.mockResolvedValueOnce({ id: 'prod-1' });
       em.flush.mockRejectedValueOnce(new Error('fallo de base de datos'));
       const res = crearRes();
+      const req = crearReq({ nombre: 'X' }, {}, { id: 'prod-1' });
+      prepararInputSanitizado(req, res);
 
-      await update(
-        crearReq({ sanitizedInput: { nombre: 'X' } }, {}, { id: 'prod-1' }),
-        comoRes(res)
-      );
+      await update(req, comoRes(res));
 
       expect(res.status).toHaveBeenCalledWith(500);
       expect(res.json).toHaveBeenCalledWith({
         message: 'Error al actualizar producto',
       });
+    });
+
+    it('Falla de forma controlada si no se ejecutó el sanitizador, aunque el body lo imite', async () => {
+      const req = crearReq(
+        { sanitizedInput: { activo: false }, activo: false },
+        {},
+        { id: 'prod-1' }
+      );
+      const res = crearRes();
+
+      await update(req, comoRes(res));
+
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({ message: 'Error al actualizar producto' });
+      expect(em.findOneOrFail).not.toHaveBeenCalled();
+      expect(em.assign).not.toHaveBeenCalled();
+      expect(em.flush).not.toHaveBeenCalled();
     });
   });
 
