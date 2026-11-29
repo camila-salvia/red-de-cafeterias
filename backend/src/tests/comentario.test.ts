@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import { NotFoundError } from '@mikro-orm/core';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Request, Response } from 'express';
@@ -9,10 +10,11 @@ import type { Request, Response } from 'express';
 
 const em = vi.hoisted(() => ({
   findOne: vi.fn(),
+  findOneOrFail: vi.fn(),
   create: vi.fn(),
   flush: vi.fn(),
   populate: vi.fn(),
-  getReference: vi.fn(),
+  assign: vi.fn(),
   removeAndFlush: vi.fn(),
 }));
 
@@ -24,7 +26,7 @@ vi.mock('../comentario/comentario.moderacion.js', () => ({
 }));
 
 import { validarComentarioInput } from '../comentario/comentario.validator.js';
-import { add, sanitizeComentarioInput } from '../comentario/comentario.controller.js';
+import { add, remove, sanitizeComentarioInput, update } from '../comentario/comentario.controller.js';
 import { Usuario } from '../usuario/usuario.entity.js';
 import { Comentario } from '../comentario/comentario.entity.js';
 import comentarioRoutes from '../comentario/comentario.routes.js';
@@ -147,7 +149,7 @@ describe('Comentario (backend)', () => {
       })).status).toBe(403);
       expect(em.removeAndFlush).not.toHaveBeenCalled();
 
-      em.getReference.mockReturnValueOnce({ id: 'comentario-1' });
+      em.findOneOrFail.mockResolvedValueOnce({ id: 'comentario-1' });
       em.removeAndFlush.mockResolvedValueOnce(undefined);
       const respuesta = await solicitar('/api/comentario/comentario-1', {
         method: 'DELETE',
@@ -155,6 +157,79 @@ describe('Comentario (backend)', () => {
       });
 
       expect(respuesta.status).toBe(200);
+    });
+  });
+
+  describe('actualización y eliminación', () => {
+    it('actualiza solo tras encontrar el comentario y responde con la vista pública', async () => {
+      const comentario = {
+        id: 'comentario-1',
+        contenido: 'Buen café',
+        fecha_publicacion: new Date('2026-11-06T12:00:00Z'),
+        puntuacion: 5,
+        usuario: { id: 'user-1', nombre: 'Camila', email: 'camila@example.com' },
+      };
+      em.findOneOrFail.mockResolvedValueOnce(comentario);
+      em.flush.mockResolvedValueOnce(undefined);
+      const req = {
+        params: { id: 'comentario-1' },
+        body: { sanitizedInput: {} },
+      } as unknown as Request;
+      const res = crearRes();
+
+      await update(req, comoRes(res));
+
+      expect(em.findOneOrFail).toHaveBeenCalledWith(
+        Comentario,
+        { id: 'comentario-1' },
+        { populate: ['usuario'] },
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        message: 'Comentario actualizado',
+        data: {
+          id: 'comentario-1',
+          contenido: 'Buen café',
+          fecha_publicacion: comentario.fecha_publicacion,
+          puntuacion: 5,
+          usuario: { id: 'user-1', nombre: 'Camila' },
+        },
+      });
+    });
+
+    it('responde 404 al actualizar un comentario inexistente', async () => {
+      em.findOneOrFail.mockRejectedValueOnce(
+        NotFoundError.findOneFailed('Comentario', { id: 'no-existe' }),
+      );
+      const req = {
+        params: { id: 'no-existe' },
+        body: { sanitizedInput: {} },
+      } as unknown as Request;
+      const res = crearRes();
+
+      await update(req, comoRes(res));
+
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'Comentario no encontrado',
+      }));
+      expect(em.flush).not.toHaveBeenCalled();
+    });
+
+    it('responde 404 al eliminar un comentario inexistente', async () => {
+      em.findOneOrFail.mockRejectedValueOnce(
+        NotFoundError.findOneFailed('Comentario', { id: 'no-existe' }),
+      );
+      const req = { params: { id: 'no-existe' } } as unknown as Request;
+      const res = crearRes();
+
+      await remove(req, comoRes(res));
+
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'Comentario no encontrado',
+      }));
+      expect(em.removeAndFlush).not.toHaveBeenCalled();
     });
   });
 

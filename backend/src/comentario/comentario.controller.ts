@@ -89,12 +89,15 @@ async function add(req: Request, res: Response) {
 async function update(req: Request, res: Response) {
   try {
       const id = req.params.id as string
-      const comentario = em.getReference(Comentario,  id)
+      const comentario = await em.findOneOrFail(Comentario, { id }, { populate: ['usuario'] })
       em.assign(comentario, req.body.sanitizedInput)
       await em.flush()
-      res.status(200).json({ message: 'Comentario actualizado', data: comentario })
+      res.status(200).json({ message: 'Comentario actualizado', data: aVistaPublica(comentario) })
   } catch (error: unknown) {
-    return responderError(res, error, { mensaje: 'Error al actualizar comentario' })
+    return responderError(res, error, {
+      mensaje: 'Error al actualizar comentario',
+      noEncontrado: 'Comentario no encontrado',
+    })
   }
 }
 
@@ -102,11 +105,14 @@ async function update(req: Request, res: Response) {
 async function remove(req: Request, res: Response) {
   try {
     const id = req.params.id as string
-    const comentario = em.getReference(Comentario, id)
+    const comentario = await em.findOneOrFail(Comentario, { id })
     await em.removeAndFlush(comentario)
     res.status(200).send({ message: 'Comentario eliminado' })
   } catch (error: unknown) {
-    return responderError(res, error, { mensaje: 'Error al eliminar comentario' })
+    return responderError(res, error, {
+      mensaje: 'Error al eliminar comentario',
+      noEncontrado: 'Comentario no encontrado',
+    })
   }
 }
 
