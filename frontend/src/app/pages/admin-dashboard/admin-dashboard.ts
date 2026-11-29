@@ -57,7 +57,7 @@ export class AdminDashboard implements OnDestroy {
         const data = res.data ? res.data : res;
         this.categorias.set(Array.isArray(data) ? data : []);
       },
-      error: (err) => this.error.set('Error al traer categorías:')
+      error: (err) => this.error.set(err.error?.message || 'Error al traer categorías.')
     });
   }
 
@@ -67,7 +67,7 @@ export class AdminDashboard implements OnDestroy {
         const data = res.data ? res.data : res;
         this.productos.set(Array.isArray(data) ? data : []);
       },
-      error: (err) => this.error.set('Error al traer productos (admin):')
+      error: (err) => this.error.set(err.error?.message || 'Error al traer productos (admin).')
     });
   }
 
