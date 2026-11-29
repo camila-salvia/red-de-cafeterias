@@ -39,7 +39,8 @@ export class InicioComponent {
         this.productos.set(Array.isArray(data) ? data : []);
       },
       error: (err) => {
-        this.errorMsg.set(err.message);
+        console.error('Error al cargar productos:', err);
+        this.errorMsg.set('No pudimos cargar los productos, intentá más tarde');
       }
     });
   }
