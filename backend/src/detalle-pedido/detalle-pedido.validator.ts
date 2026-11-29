@@ -46,9 +46,9 @@ export async function validarDetallePedidoInput(req: Request, res: Response, nex
   // Confirmar existencia real en la base de datos
   try {
     if (productoId) {
-      const productoExiste = await em.findOne(Producto, { id: productoId });
+      const productoExiste = await em.findOne(Producto, { id: productoId, activo: true });
       if (!productoExiste) {
-        return res.status(404).json({ message: 'El producto especificado no existe.' });
+        return res.status(404).json({ message: 'El producto especificado no existe o no está disponible.' });
       }
     }
 

@@ -20,12 +20,20 @@ const em = vi.hoisted(() => {
     : entidad.name === 'Producto' ? db.productos
     : db.metodosPago;
 
+  const buscar = (entidad: any, filtro: any) => {
+    const encontrado = tabla(entidad).get(filtro.id) ?? null;
+    
+    if (encontrado && filtro.activo === true && encontrado.activo === false) return null;
+    return encontrado;
+  };
+  
   return {
-    findOne: vi.fn(async (entidad: any, filtro: any) => tabla(entidad).get(filtro.id) ?? null),
+    findOne: vi.fn(async (entidad: any, filtro: any) => buscar(entidad, filtro)),
+
     findOneOrFail: vi.fn(async (entidad: any, filtro: any) => {
       const encontrado = entidad.name === 'Pedido'
         ? db.pedidos.find((pedido: any) => pedido.id === filtro.id)
-        : tabla(entidad).get(filtro.id);
+        : buscar(entidad, filtro);
       if (!encontrado) throw new Error(`${entidad.name} no encontrado`);
       return encontrado;
     }),
@@ -152,7 +160,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
-  // Datos aislados: se recrean antes de cada test
+  
   db.usuarios.clear();
   db.productos.clear();
   db.metodosPago.clear();
@@ -164,6 +172,7 @@ beforeEach(() => {
   db.usuarios.set('u-admin', { id: 'u-admin', email: 'u-admin@test.com', esAdmin: true });
   db.productos.set('p-cafe', { id: 'p-cafe', nombre: 'Café', precio: 3500 });
   db.productos.set('p-medialuna', { id: 'p-medialuna', nombre: 'Medialuna', precio: 1200 });
+  db.productos.set('p-agotado', { id: 'p-agotado', nombre: 'Torta agotada', precio: 5000, activo: false });
   db.metodosPago.set('mp-1', { id: 'mp-1', nombre: 'Efectivo' });
 });
 
@@ -285,8 +294,34 @@ describe('Pedido - Test de integración (POST /api/pedido)', () => {
       );
 
       expect(status).toBe(404);
+      nadaFuePersistido();   });
+
+      it('Rechaza con 404 un producto desactivado y no crea nada', async () => {
+      const { status } = await crearPedido(
+        { ...pedidoValido, items: [{ productoId: 'p-agotado', cantidad: 1 }] },
+        tokenDe('u-1')
+      );
+
+      expect(status).toBe(404);
       nadaFuePersistido();
     });
+
+    it('Rechaza el pedido completo si UNO de los productos está desactivado', async () => {
+      const { status } = await crearPedido(
+        {
+          ...pedidoValido,
+          items: [
+            { productoId: 'p-cafe', cantidad: 2 },
+            { productoId: 'p-agotado', cantidad: 1 },
+          ],
+        },
+        tokenDe('u-1')
+      );
+
+      expect(status).toBe(404);
+      nadaFuePersistido();
+    });
+    
 
     it('Rechaza con 404 un método de pago inexistente', async () => {
       const { status } = await crearPedido({ ...pedidoValido, metodo_pago: 'no-existe' }, tokenDe('u-1'));

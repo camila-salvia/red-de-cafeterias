@@ -129,7 +129,7 @@ async function add(req: Request, res: Response) {
 
     for (const item of items) {
       const prodId = item.productoId || item.producto?.id || item.producto;
-      const producto = await em.findOneOrFail(Producto, { id: prodId })
+      const producto = await em.findOneOrFail(Producto, { id: prodId, activo: true })
 
       const precioUnitario = Number(producto.precio)
       const cantidad = item.cantidad as number

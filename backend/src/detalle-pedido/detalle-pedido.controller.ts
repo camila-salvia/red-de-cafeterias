@@ -44,7 +44,7 @@ async function add(req: Request, res: Response) {
 
     // Buscamos el producto real para extraer su precio inalterable
     const productoId = typeof input.producto === 'object' ? input.producto.id : input.producto
-    const producto = await em.findOneOrFail(Producto, { id: productoId })
+    const producto = await em.findOneOrFail(Producto, { id: productoId, activo: true })
 
     const pedidoId = typeof input.pedido === 'object' ? input.pedido.id : input.pedido
     const pedido = await em.findOneOrFail(Pedido, { id: pedidoId })

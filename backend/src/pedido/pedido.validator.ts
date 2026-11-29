@@ -67,9 +67,9 @@ const esActualizacion = req.method === 'PUT' || req.method === 'PATCH';
           return res.status(400).json({ message: 'Las cantidades deben ser enteros mayores a 0.' });
         }
 
-        const prod = await em.findOne(Producto, { id: prodId });
+       const prod = await em.findOne(Producto, { id: prodId, activo: true });
         if (!prod) {
-          return res.status(404).json({ message: `El producto con ID ${prodId} no existe.` });
+          return res.status(404).json({ message: `El producto con ID ${prodId} no existe o no está disponible.` });
         }
       }
     }
