@@ -54,7 +54,6 @@ export class MisPedidosComponent implements OnInit {
         this.cargando.set(false);
       },
       error: (err) => {
-        console.error('Error al cargar pedidos:', err);
         this.error.set(err.error?.message || 'No se pudieron cargar tus pedidos.');
         this.cargando.set(false);
       }
