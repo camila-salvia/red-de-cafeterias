@@ -129,6 +129,10 @@ DB_USER=root
 DB_PASSWORD=tu_password_de_mysql
 DB_NAME=cafeteria
 
+# Credenciales del administrador que crea el seed
+ADMIN_EMAIL=admin@tu-dominio.example
+ADMIN_PASSWORD=CAMBIAR_POR_UN_SECRETO_ALEATORIO
+
 JWT_SECRET=genera_una_clave_secreta_larga
 
 # Moderación de reseñas con Gemini
@@ -148,7 +152,7 @@ FRONTEND_URL=http://localhost:4200
 BACKEND_URL=http://localhost:3000
 ```
 
-`JWT_SECRET`, `GEMINI_API_KEY`, `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` son credenciales privadas y no deben subirse al repositorio.
+`ADMIN_PASSWORD`, `JWT_SECRET`, `GEMINI_API_KEY`, `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` son credenciales privadas y no deben subirse al repositorio. Usa un email y una contraseña propios para el administrador.
 
 Descripción de las variables opcionales y especiales:
 
@@ -178,10 +182,9 @@ CREATE DATABASE cafeteria;
 | :-------------------- | :------------------------------------------------- |
 | Método de pago        | efectivo, transferencia, tarjeta; todos activos   |
 | Categoría             | bebidas, comidas                                   |
-| Usuario administrador | ver [credenciales](#credenciales-de-la-aplicación) |
-| Usuario de prueba     | ver [credenciales](#credenciales-de-la-aplicación) |
+| Usuario administrador | Se crea solo si están configurados `ADMIN_EMAIL` y `ADMIN_PASSWORD` |
 
-Los datos iniciales se cargan automáticamente al iniciar el backend mediante `seedInitialData()` en `backend/src/shared/database/seed.ts`. El seed es idempotente: crea solo los registros inexistentes y no modifica ni elimina los datos existentes.
+En desarrollo, las categorías y los métodos de pago se cargan al iniciar. El administrador se crea si están configuradas sus variables; sin ellas, el seed lo omite y muestra una advertencia. En producción, el inicio nunca ejecuta el seed. Para cargar datos iniciales explícitamente, primero compila y sincroniza el esquema, luego ejecuta `npm run seed`; este comando exige ambas variables de administrador en producción. El seed es idempotente: crea solo los registros inexistentes y no modifica ni elimina los datos existentes. No se crea una cuenta de prueba.
 
 **3.5 Iniciar el servidor (modo desarrollo).**
 
@@ -202,6 +205,7 @@ Otros scripts disponibles en `backend/`:
 | `npm run build`     | Compila el proyecto TypeScript a `dist/`    |
 | `npm run start:dev` | Compila en modo watch y ejecuta el servidor |
 | `npm test`          | Ejecuta las pruebas Vitest del backend     |
+| `npm run seed`      | Carga explícitamente los datos iniciales (requiere `npm run build`) |
 | `npm run schema:preview` | Muestra el SQL pendiente sin aplicarlo |
 | `npm run schema:sync` | Aplica los cambios de esquema a la base configurada |
 
@@ -264,7 +268,8 @@ Pasos para un deploy o una actualización:
 1. `npm install` y `npm run build`.
 2. Configurar las variables de entorno, con `NODE_ENV=production`.
 3. `npm run schema:preview` para revisar y `npm run schema:sync` para aplicar. En el primer deploy, con la base vacía, este paso es obligatorio antes de iniciar el servidor.
-4. `npm start`.
+4. Si se necesitan los datos iniciales, configurar `ADMIN_EMAIL` y `ADMIN_PASSWORD` y ejecutar `npm run seed`.
+5. `npm start`.
 
 No es un sistema de migraciones versionadas: `schema:sync` solo agrega y modifica. Si se renombra o elimina una columna, hay que migrar los datos a mano.
 
@@ -280,11 +285,6 @@ La API pública comprobada responde en `https://red-de-cafeterias.onrender.com/a
 
 ## Credenciales de la aplicación
 
-Usuarios de prueba creados por el seed del backend local:
+No hay credenciales ni usuarios de prueba predeterminados. El administrador se aprovisiona con `ADMIN_EMAIL` y `ADMIN_PASSWORD` al ejecutar el seed. Si ya existe un usuario con ese email, el seed no cambia su contraseña.
 
-| Rol           | Email                   | Contraseña    |
-| :------------ | :---------------------- | :------------ |
-| Administrador | `admin@cafeteria.com`   | `password123` |
-| Cliente       | `usuario@cafeteria.com` | `password123` |
-
-El administrador accede al **Panel Admin** (alta, edición y baja de categorías y productos) y a **Pedidos de clientes** para consultar y confirmar pedidos pendientes. El cliente puede explorar productos, armar el carrito, cancelar pedidos pendientes y ver su historial.
+El administrador accede al **Panel Admin** (alta, edición y baja de categorías y productos) y a **Pedidos de clientes** para consultar y confirmar pedidos pendientes. Los clientes pueden registrarse para explorar productos, armar el carrito, cancelar pedidos pendientes y ver su historial.

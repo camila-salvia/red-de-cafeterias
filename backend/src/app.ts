@@ -53,8 +53,12 @@ if (esProduccion) {
   await syncSchema()
 }
 
-// Datos iniciales: categorías, métodos de pago y usuario administrador (idempotente)
-await seedInitialData()
+if (!esProduccion) {
+  // En producción, ejecutar `npm run seed` explícitamente después de sincronizar el esquema.
+  await seedInitialData()
+} else {
+  console.log('Producción: los datos iniciales no se cargan al iniciar (usar npm run seed si se requiere).')
+}
 
 app.listen(3000, () => {
   console.log('Server is running on http://localhost:3000');

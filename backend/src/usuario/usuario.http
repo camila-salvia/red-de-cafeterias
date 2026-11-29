@@ -7,8 +7,8 @@ Content-Type: application/json
     "apellido": "Principal",
     "telefono": "123456789",
     "direccion": "Cafeteria",
-    "email": "admin@cafeteria.com",
-    "password": "password123",
+    "email": "admin-configurado-en-tu-entorno@example.com",
+    "password": "reemplazar-con-ADMIN_PASSWORD",
     "esAdmin": true
 }
 
@@ -18,8 +18,8 @@ POST http://localhost:3000/api/usuario/login
 Content-Type: application/json
 
 {
-  "email": "admin@cafeteria.com",
-  "password": "password123"
+  "email": "admin-configurado-en-tu-entorno@example.com",
+  "password": "reemplazar-con-ADMIN_PASSWORD"
 }
 
 ### Guardamos el token devuelto en una variable global

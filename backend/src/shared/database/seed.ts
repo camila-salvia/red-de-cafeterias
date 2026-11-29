@@ -12,21 +12,18 @@ const ADMIN = {
   apellido: 'Cafeteria',
   telefono: 1100000000,
   direccion: 'Sucursal central',
-  email: 'admin@cafeteria.com',
-  password: 'password123',
-}
-
-const USUARIO_PRUEBA = {
-  nombre: 'Usuario',
-  apellido: 'Prueba',
-  telefono: 1100000001,
-  direccion: 'Calle de prueba 123',
-  email: 'usuario@cafeteria.com',
-  password: 'password123',
 }
 
 // Crea los datos iniciales solo si no existen. No borra ni modifica datos existentes,
 export async function seedInitialData() {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim()
+  const adminPassword = process.env.ADMIN_PASSWORD
+  const tieneCredencialesAdmin = Boolean(adminEmail && adminPassword?.trim())
+
+  if (!tieneCredencialesAdmin && process.env.NODE_ENV === 'production') {
+    throw new Error('ADMIN_EMAIL y ADMIN_PASSWORD son obligatorias en producción para ejecutar el seed.')
+  }
+
   const em = orm.em.fork()
 
   for (const nombre of CATEGORIAS) {
@@ -39,22 +36,18 @@ export async function seedInitialData() {
     if (!existe) em.create(MetodoPago, { nombre, activo: true })
   }
 
-  const adminExiste = await em.findOne(Usuario, { email: ADMIN.email })
-  if (!adminExiste) {
-    em.create(Usuario, {
-      ...ADMIN,
-      password: await bcrypt.hash(ADMIN.password, 10),
-      esAdmin: true,
-    })
-  }
-
-  const usuarioPruebaExiste = await em.findOne(Usuario, { email: USUARIO_PRUEBA.email })
-  if (!usuarioPruebaExiste) {
-    em.create(Usuario, {
-      ...USUARIO_PRUEBA,
-      password: await bcrypt.hash(USUARIO_PRUEBA.password, 10),
-      esAdmin: false,
-    })
+  if (adminEmail && adminPassword?.trim()) {
+    const adminExiste = await em.findOne(Usuario, { email: adminEmail })
+    if (!adminExiste) {
+      em.create(Usuario, {
+        ...ADMIN,
+        email: adminEmail,
+        password: await bcrypt.hash(adminPassword, 10),
+        esAdmin: true,
+      })
+    }
+  } else {
+    console.warn('ADMIN_EMAIL y ADMIN_PASSWORD no configuradas; se omite la creación del administrador.')
   }
 
   await em.flush()
