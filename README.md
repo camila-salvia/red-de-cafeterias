@@ -150,6 +150,9 @@ MP_WEBHOOK_SECRET=tu_clave_secreta_del_webhook
 # URLs públicas necesarias para las redirecciones y notificaciones de pago
 FRONTEND_URL=http://localhost:4200
 BACKEND_URL=http://localhost:3000
+
+# Orígenes autorizados para llamadas desde el navegador (separados por comas)
+CORS_ORIGINS=http://localhost:4200
 ```
 
 `ADMIN_PASSWORD`, `JWT_SECRET`, `GEMINI_API_KEY`, `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET` son credenciales privadas y no deben subirse al repositorio. Usa un email y una contraseña propios para el administrador.
@@ -167,6 +170,7 @@ Descripción de las variables opcionales y especiales:
 | `MP_WEBHOOK_SECRET` | Clave utilizada para verificar la firma de las notificaciones entrantes de Mercado Pago. |
 | `FRONTEND_URL` | URL base del frontend, utilizada en las URLs de retorno del pago. |
 | `BACKEND_URL` | URL base del backend, utilizada para registrar el webhook público en Mercado Pago. |
+| `CORS_ORIGINS` | Orígenes autorizados para CORS, separados por comas y sin `/` final. En producción es obligatorio configurarla. |
 
 **3.2 Crear la base de datos.** Crear una base vacía con el mismo nombre que `DB_NAME`: cafeteria
 

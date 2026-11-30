@@ -17,9 +17,24 @@ import { manejadorErrores } from './shared/errores.js';
 
 const app = express();
 
+// En producción, configurar CORS_ORIGINS con los dominios del frontend separados por comas.
+const origenesPermitidos = (process.env.CORS_ORIGINS ?? (esProduccion ? '' : 'http://localhost:4200'))
+  .split(',')
+  .map(origen => origen.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+if (esProduccion && origenesPermitidos.length === 0) {
+  console.warn('CORS_ORIGINS no está definida: el navegador bloqueará las llamadas desde el frontend.');
+}
+
 // Middleware para JSON
 app.use(express.json());
-app.use(cors());
+app.use(cors({
+  origin: origenesPermitidos,
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 600,
+}));
 
 
 app.use((req, res, next)=>{
