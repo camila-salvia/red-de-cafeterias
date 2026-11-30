@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Request, Response } from 'express';
+import express from 'express';
+import { once } from 'node:events';
+import sharp from 'sharp';
 import { NotFoundError } from '@mikro-orm/core';
 
 // Mockear el ORM y las entidades antes de importarlas
@@ -23,8 +26,14 @@ vi.mock('../categoria/categoria.entity.js', () => ({ Categoria: class Categoria 
 vi.mock('../producto/producto.entity.js', () => ({ Producto: class Producto {} }));
 vi.mock('../producto/imagen-producto.entity.js', () => ({ ImagenProducto: class ImagenProducto {} }));
 vi.mock('node:fs/promises', () => archivoSistema);
+// producto.upload.ts crea la carpeta de uploads al importarse: se evita en los tests
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+  mkdirSync: vi.fn(),
+}));
 
 import { validarProductoInput } from '../producto/producto.validator.js';
+import { detectarTipoImagen, procesarImagenProducto } from '../producto/producto.upload.js';
 import { add, findAll, findAllAdmin, findOne, update, remove, cambiarEstadoProducto, sanitizeProductoInput } from '../producto/producto.controller.js';
 import { Categoria } from '../categoria/categoria.entity.js';
 import { Producto } from '../producto/producto.entity.js';
@@ -694,3 +703,88 @@ describe('Read - findAll', () => {
       });
     });
   }); });
+
+// validación de imágenes por bytes mágicos, no se confía en el MIME declarado por el cliente
+describe('Producto - Detección del tipo real de imagen', () => {
+  const firmaJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  const firmaPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+  const firmaWebp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]);
+
+  it('Reconoce JPEG, PNG y WebP por su firma', () => {
+    expect(detectarTipoImagen(firmaJpeg)).toBe('image/jpeg');
+    expect(detectarTipoImagen(firmaPng)).toBe('image/png');
+    expect(detectarTipoImagen(firmaWebp)).toBe('image/webp');
+  });
+
+  it.each([
+    ['un ejecutable (MZ)', Buffer.from('MZ\x90\x00')],
+    ['un texto cualquiera', Buffer.from('no soy una imagen')],
+    ['un buffer vacío', Buffer.alloc(0)],
+    ['una cabecera JPEG truncada', Buffer.from([0xff, 0xd8])],
+    ['un RIFF que no es WebP (AVI)', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('AVI ')])],
+  ])('Rechaza %s', (_descripcion, contenido) => {
+    expect(detectarTipoImagen(contenido)).toBeUndefined();
+  });
+});
+
+describe('Producto - Middleware de subida de imágenes', () => {
+  async function enviarImagen(buffer: Buffer, mimetype: string) {
+    const app = express();
+    app.post('/upload', procesarImagenProducto, (_req, res) => res.sendStatus(204));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('No se pudo iniciar el servidor de prueba.');
+    }
+
+    try {
+      const form = new FormData();
+      form.append('imagen', new Blob([new Uint8Array(buffer)], { type: mimetype }), 'imagen');
+      const response = await fetch(`http://127.0.0.1:${address.port}/upload`, {
+        method: 'POST',
+        body: form,
+      });
+      await response.arrayBuffer();
+      return response.status;
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error ? reject(error) : resolve());
+      });
+    }
+  }
+
+  it('acepta una imagen decodificable cuyo MIME coincide', async () => {
+    const imagen = await sharp({
+      create: {
+        width: 1,
+        height: 1,
+        channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 1 },
+      },
+    }).png().toBuffer();
+
+    await expect(enviarImagen(imagen, 'image/png')).resolves.toBe(204);
+  });
+
+  it('rechaza una imagen decodificable si el MIME declarado no coincide', async () => {
+    const imagen = await sharp({
+      create: {
+        width: 1,
+        height: 1,
+        channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 1 },
+      },
+    }).png().toBuffer();
+
+    await expect(enviarImagen(imagen, 'image/jpeg')).resolves.toBe(400);
+  });
+
+  it('rechaza contenido que solo contiene la firma PNG', async () => {
+    const firmaPngSinImagen = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    await expect(enviarImagen(firmaPngSinImagen, 'image/png')).resolves.toBe(400);
+  });
+});
